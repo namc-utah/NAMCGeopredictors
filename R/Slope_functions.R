@@ -167,14 +167,14 @@ Buffer250Slope <- function(point2process,...) {
 #' @return
 #' @export
 #'
-NHDSLOPE_COMID<-function(COMIDs,geometry_input_path,...){
+NHDSLOPE_COMID<-function(def_sites_sample,geometry_input_path,...){
+  COMID=as.integer(def_sites_sample$waterbodyCode)
   flowline=sf::st_read(geometry_input_path,
                        query=sprintf('SELECT SLOPE FROM "%s" WHERE COMID = %s',
                                      sf::st_layers(geometry_input_path)$name,
-                                     as.integer(def_sites_sample$waterbodyCode)),
+                                     COMID),
                        quiet = T)
   media<-flowline$SLOPE
   return(media)
   unlink(paste0(slope_bin,'/*'))
 }
-
