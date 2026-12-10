@@ -171,10 +171,10 @@ NHDSLOPE_COMID<-function(COMIDs,geometry_input_path,...){
   flowline=sf::st_read(geometry_input_path,
                        query=sprintf('SELECT SLOPE FROM "%s" WHERE COMID = %s',
                                      sf::st_layers(geometry_input_path)$name,
-                                     as.integer(COMIDs)),
+                                     as.integer(def_sites_sample$waterbodyCode)),
                        quiet = T)
   media<-flowline$SLOPE
   return(media)
-  message(paste0('completed sample ', s,' of ',nrow(samples)))
   unlink(paste0(slope_bin,'/*'))
 }
+
