@@ -157,4 +157,23 @@ Buffer250Slope <- function(point2process,...) {
    media<-terra::extract(x=percentslope_poly_rast,y=polygon2process,fun=mean)
    return(media[1,1])
    unlink(paste0(slope_bin,'/*'))
- }
+}
+#' Slope of a site's COMID, used in the OR MMI
+#' @description The slope associated with a COMD of interest
+#' @param COMIDs
+#' @param geometry_input_path
+#' @param ...
+#'
+#' @return
+#' @export
+#'
+NHDSLOPE_COMID<-function(COMIDs,geometry_input_path,...){
+  flowline=sf::st_read(geometry_input_path,
+                       query=sprintf('SELECT SLOPE FROM "%s" WHERE COMID = %s',
+                                     sf::st_layers(geometry_input_path)$name,
+                                     as.integer(COMIDs)),
+                       quiet = T)
+  media<-flowline$SLOPE
+  return(media)
+  unlink(paste0(slope_bin,'/*'))
+}
