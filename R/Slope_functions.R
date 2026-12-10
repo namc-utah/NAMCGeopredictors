@@ -175,5 +175,6 @@ NHDSLOPE_COMID<-function(COMIDs,geometry_input_path,...){
                        quiet = T)
   media<-flowline$SLOPE
   return(media)
+  message(paste0('completed sample ', s,' of ',nrow(samples)))
   unlink(paste0(slope_bin,'/*'))
 }
