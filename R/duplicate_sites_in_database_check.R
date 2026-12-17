@@ -6,7 +6,7 @@ base_dat=read.csv("C://Users//andrew.caudillo.BUGLAB-I9//Box//NAMC//Database//Du
 base_dat$eventDate=as.Date(base_dat$eventDate,format='%m/%d/%Y')
 #read in supplemental data. This gets us siteId, site coordinates, etc.
 #used for populating the spreadsheet and filling in missing coords
-supp_dat=read.csv("C://Users//andrew.caudillo.BUGLAB-I9//Box//NAMC//Database//Duplicate_site_cleanup//all_sites_coords_and_info_261216.csv")
+supp_dat=read.csv("C://Users//andrew.caudillo.BUGLAB-I9//Box//NAMC//Database//Duplicate_site_cleanup//all_sites_coords_and_info_261217.csv")
 #change format for agreement between datasets
 supp_dat$NAMC_sampleId=as.integer(supp_dat$NAMC_sampleId)
 #make date a date
@@ -257,7 +257,7 @@ cust_dat_for_dupes$isDuplicate=NA
 for(i in 1:length(unique(cust_dat_for_dupes$unique.siteID))){
   UID=unique(cust_dat_for_dupes$unique.siteID)[i]
   selected=cust_dat_for_dupes[which(cust_dat_for_dupes$unique.siteID==UID),]
-  anos=lubridate::year(selected$eventDate)
+  anos=selected$year
   #if the site is not a duplicate, assign 0
   #if the site was sampled in the same year multiple times, assign 1
   #if the site was sampled across years, assign 2
@@ -275,9 +275,11 @@ cust_dat_for_dupes$NAMC_siteid=cust_dat_for_dupes$site_id
 #drop unnecessary columns
 cust_dat_for_dupes=cust_dat_for_dupes[,names(cust_dat_for_dupes)%in% c('site_id',
                                                                        'siteLongitude',
-                                                                       'siteLatitude','Org')==F]
+                                                                       'siteLatitude','Org',
+                                                                       'abbreviation','organization_name',
+                                                                       'latitude.1')==F]
 
-write.csv(cust_dat_for_dupes,'C://Users//andrew.caudillo.BUGLAB-I9//Box//NAMC//Database//Duplicate_site_cleanup//PNAMP_upto2026_filled.csv',row.names=F)
+write.csv(cust_dat_for_dupes,'C://Users//andrew.caudillo.BUGLAB-I9//Box//NAMC//Database//Duplicate_site_cleanup//PNAMP_upto2026_filled_261217.csv',row.names=F)
 
 if(0){
 ### OLD ###
