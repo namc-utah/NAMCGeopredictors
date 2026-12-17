@@ -52,125 +52,6 @@ all_dat$longitude=ifelse(is.na(all_dat$longitude),
 all_dat$latitude=ifelse(is.na(all_dat$latitude),
                         all_dat$siteLatitude,all_dat$latitude)
 
-######NOW JUMP TO BOTTOM######
-#base_dat=base_dat[!is.na(base_dat$siteLongitude),]
-#base_dat_sf=st_as_sf(base_dat,coords=c('siteLongitude','siteLatitude'),crs=4326)
-base_dat$eventDate=anytime::anydate(base_dat$eventDate)
-base_dat_custSF=st_as_sf(base_dat,coords=c('longitude','latitude'),crs=4326)
-
-
-
-#### updated Step #1 from Jennifer's email
-#do a 10m buffer around all the organization coords, then see which are duplicates
-#get distance, as well.
-pts <- st_transform(base_dat_custSF, 5070)
-buff <- st_buffer(pts, 10)
-
-hits <- st_intersects(buff, buff)
-
-ij <- do.call(rbind, lapply(seq_along(hits), function(i) {
-  if (length(hits[[i]])) {
-    cbind(i = i, j = hits[[i]])
-  }
-}))
-
-buff_pairs <- if (is.null(ij)) {
-  data.frame(i = integer(), j = integer())
-} else {
-  ij <- unique(ij[ij[, "i"] < ij[, "j"], , drop = FALSE])
-  as.data.frame(ij)
-}
-#loop may freeze for a moment or two throughout the process
-#, but it is just the console buffering.
-for(i in 1:nrow(buff_pairs)){
-  buff_pairs$sample1[i]=base_dat_custSF$verbatimLocationID[buff_pairs$i[i]]
-  buff_pairs$sample2[i]=base_dat_custSF$verbatimLocationID[buff_pairs$j[i]]
-  buff_pairs$event1[i]=base_dat_custSF$verbatimEventID[buff_pairs$i[i]]
-  buff_pairs$event2[i]=base_dat_custSF$verbatimEventID[buff_pairs$j[i]]
-  message(paste('completed',i,'of',nrow(buff_pairs)))
-}
-#clipr::write_clip(buff_pairs)
-
-#populating the spreadsheet
-
-cust_dat_for_dupes=base_dat
-
-id_dupes <- as.matrix(buff_pairs[, 1:2])
-id_dupes <- apply(id_dupes, 2, as.integer)
-
-# Ignore incomplete id_dupes
-id_dupes <- id_dupes[complete.cases(id_dupes), , drop = FALSE]
-
-processed <- integer(0)
-for (i in seq_len(nrow(id_dupes))) {
-  if (i %in% processed) next
-
-  group <- unique(id_dupes[i, ])
-  group_id_dupes <- i
-
-  repeat {
-    # Find all id_dupes touching the current group
-    touching <- which(
-      id_dupes[, 1] %in% group | id_dupes[, 2] %in% group
-    )
-
-    expanded_group <- unique(c(group, id_dupes[touching, ]))
-
-    if (setequal(expanded_group, group)) break
-    group <- expanded_group
-  }
-
-  processed <- union(processed, touching)
-
-  # Calculate once for the whole group, then assign consistently.
-  selected <- cust_dat_for_dupes[group, , drop = FALSE]
-  selected=selected[selected$eventDate==min(selected$eventDate),]
-  value <- selected$verbatimLocationID  # Replace with your group-level rule
-  cust_dat_for_dupes$unique.siteID[group] <- value
-  message(paste('completed row',i,'of',nrow(id_dupes)))
-}
-
-#final filling step
-#make sure any blanks (which came from non-duplicates)
-#get filled appropriately
-cust_dat_for_dupes$unique.siteID=ifelse(is.na(cust_dat_for_dupes$unique.siteID),
-                                        cust_dat_for_dupes$verbatimLocationID,cust_dat_for_dupes$unique.siteID)
-#create a new column to track what kind of duplicates were observed
-#0 = no duplicate
-#1 = revisits within the same year
-#2 = revisits across years
-#make the column NA for now, then fill it out in the loop.
-cust_dat_for_dupes$isDuplicate=NA
-for(i in 1:length(unique(cust_dat_for_dupes$unique.siteID))){
-  UID=unique(cust_dat_for_dupes$unique.siteID)[i]
-  selected=cust_dat_for_dupes[which(cust_dat_for_dupes$unique.siteID==UID),]
-  anos=lubridate::year(selected$eventDate)
-  #if the site is not a duplicate, assign 0
-  #if the site was sampled in the same year multiple times, assign 1
-  #if the site was sampled across years, assign 2
-  cust_dat_for_dupes$isDuplicate[cust_dat_for_dupes$unique.siteID==UID]=
-    ifelse(length(anos)==1,
-           0,
-           ifelse(length(unique(anos))==1,
-           1,2))
-message(paste('completed ID',i,'of',length(unique(cust_dat_for_dupes$unique.siteID))))
-}
-
-
-head(cust_dat_for_dupes)
-cust_dat_for_dupes$NAMC_siteid=cust_dat_for_dupes$site_id
-#drop unnecessary columns
-cust_dat_for_dupes=cust_dat_for_dupes[,names(cust_dat_for_dupes)%in% c('site_id',
-                                                                       'siteLongitude',
-                                                                       'siteLatitude','Org')==F]
-#better to write csv than to clipr because of weird formatting issues that come up
-#for some reason. Output looks weird if you clipr this.
-write.csv(cust_dat_for_dupes,'C://Users//andrew.caudillo.BUGLAB-I9//Box//NAMC//Database//Duplicate_site_cleanup//PNAMP_filled.csv',row.names=F)
-mapview(base_dat_custSF[9,],
-        col.regions='blue')+mapview(base_dat_custSF[1608,],
-                                    col.regions='red')+mapview(base_dat_custSF[2986,],
-                                                               col.regions='yellow')
-### for all data now
 ##Identify duplicate sites with 10m of each other
 #remove duplicate and self pairs
 #i.e., site 1 and site 1, site 1 and site 2, site 2 and site 1, etc.
@@ -447,4 +328,122 @@ clipr::write_clip(result)
 
 mapview::mapview(all_dat_sf[all_dat_sf$site_id==36565,],col.regions='red')+
   mapview(all_dat_sf[all_dat_sf$site_id==34366,],col.regions='blue')
+}
+if(0){
+  #base_dat=base_dat[!is.na(base_dat$siteLongitude),]
+  #base_dat_sf=st_as_sf(base_dat,coords=c('siteLongitude','siteLatitude'),crs=4326)
+  base_dat$eventDate=anytime::anydate(base_dat$eventDate)
+  base_dat_custSF=st_as_sf(base_dat,coords=c('longitude','latitude'),crs=4326)
+
+
+
+  #### updated Step #1 from Jennifer's email
+  #do a 10m buffer around all the organization coords, then see which are duplicates
+  #get distance, as well.
+  pts <- st_transform(base_dat_custSF, 5070)
+  buff <- st_buffer(pts, 10)
+
+  hits <- st_intersects(buff, buff)
+
+  ij <- do.call(rbind, lapply(seq_along(hits), function(i) {
+    if (length(hits[[i]])) {
+      cbind(i = i, j = hits[[i]])
+    }
+  }))
+
+  buff_pairs <- if (is.null(ij)) {
+    data.frame(i = integer(), j = integer())
+  } else {
+    ij <- unique(ij[ij[, "i"] < ij[, "j"], , drop = FALSE])
+    as.data.frame(ij)
+  }
+  #loop may freeze for a moment or two throughout the process
+  #, but it is just the console buffering.
+  for(i in 1:nrow(buff_pairs)){
+    buff_pairs$sample1[i]=base_dat_custSF$verbatimLocationID[buff_pairs$i[i]]
+    buff_pairs$sample2[i]=base_dat_custSF$verbatimLocationID[buff_pairs$j[i]]
+    buff_pairs$event1[i]=base_dat_custSF$verbatimEventID[buff_pairs$i[i]]
+    buff_pairs$event2[i]=base_dat_custSF$verbatimEventID[buff_pairs$j[i]]
+    message(paste('completed',i,'of',nrow(buff_pairs)))
+  }
+  #clipr::write_clip(buff_pairs)
+
+  #populating the spreadsheet
+
+  cust_dat_for_dupes=base_dat
+
+  id_dupes <- as.matrix(buff_pairs[, 1:2])
+  id_dupes <- apply(id_dupes, 2, as.integer)
+
+  # Ignore incomplete id_dupes
+  id_dupes <- id_dupes[complete.cases(id_dupes), , drop = FALSE]
+
+  processed <- integer(0)
+  for (i in seq_len(nrow(id_dupes))) {
+    if (i %in% processed) next
+
+    group <- unique(id_dupes[i, ])
+    group_id_dupes <- i
+
+    repeat {
+      # Find all id_dupes touching the current group
+      touching <- which(
+        id_dupes[, 1] %in% group | id_dupes[, 2] %in% group
+      )
+
+      expanded_group <- unique(c(group, id_dupes[touching, ]))
+
+      if (setequal(expanded_group, group)) break
+      group <- expanded_group
+    }
+
+    processed <- union(processed, touching)
+
+    # Calculate once for the whole group, then assign consistently.
+    selected <- cust_dat_for_dupes[group, , drop = FALSE]
+    selected=selected[selected$eventDate==min(selected$eventDate),]
+    value <- selected$verbatimLocationID  # Replace with your group-level rule
+    cust_dat_for_dupes$unique.siteID[group] <- value
+    message(paste('completed row',i,'of',nrow(id_dupes)))
+  }
+
+  #final filling step
+  #make sure any blanks (which came from non-duplicates)
+  #get filled appropriately
+  cust_dat_for_dupes$unique.siteID=ifelse(is.na(cust_dat_for_dupes$unique.siteID),
+                                          cust_dat_for_dupes$verbatimLocationID,cust_dat_for_dupes$unique.siteID)
+  #create a new column to track what kind of duplicates were observed
+  #0 = no duplicate
+  #1 = revisits within the same year
+  #2 = revisits across years
+  #make the column NA for now, then fill it out in the loop.
+  cust_dat_for_dupes$isDuplicate=NA
+  for(i in 1:length(unique(cust_dat_for_dupes$unique.siteID))){
+    UID=unique(cust_dat_for_dupes$unique.siteID)[i]
+    selected=cust_dat_for_dupes[which(cust_dat_for_dupes$unique.siteID==UID),]
+    anos=lubridate::year(selected$eventDate)
+    #if the site is not a duplicate, assign 0
+    #if the site was sampled in the same year multiple times, assign 1
+    #if the site was sampled across years, assign 2
+    cust_dat_for_dupes$isDuplicate[cust_dat_for_dupes$unique.siteID==UID]=
+      ifelse(length(anos)==1,
+             0,
+             ifelse(length(unique(anos))==1,
+                    1,2))
+    message(paste('completed ID',i,'of',length(unique(cust_dat_for_dupes$unique.siteID))))
+  }
+
+
+  head(cust_dat_for_dupes)
+  cust_dat_for_dupes$NAMC_siteid=cust_dat_for_dupes$site_id
+  #drop unnecessary columns
+  cust_dat_for_dupes=cust_dat_for_dupes[,names(cust_dat_for_dupes)%in% c('site_id',
+                                                                         'siteLongitude',
+                                                                         'siteLatitude','Org')==F]
+  #better to write csv than to clipr because of weird formatting issues that come up
+  #for some reason. Output looks weird if you clipr this.
+  write.csv(cust_dat_for_dupes,'C://Users//andrew.caudillo.BUGLAB-I9//Box//NAMC//Database//Duplicate_site_cleanup//PNAMP_filled.csv',row.names=F)
+  mapview(base_dat_custSF[9,],
+          col.regions='blue')+mapview(base_dat_custSF[1608,],
+                                      col.regions='red')+mapview(base_dat_custSF[2986,],)
 }
