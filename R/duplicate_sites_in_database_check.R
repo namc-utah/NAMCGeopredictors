@@ -6,13 +6,13 @@ base_dat=read.csv("C://Users//andrew.caudillo.BUGLAB-I9//Box//NAMC//Database//Du
 base_dat$eventDate=as.Date(base_dat$eventDate,format='%m/%d/%Y')
 #read in supplemental data. This gets us siteId, site coordinates, etc.
 #used for populating the spreadsheet and filling in missing coords
-supp_dat=read.csv("C://Users//andrew.caudillo.BUGLAB-I9//Box//NAMC//Database//Duplicate_site_cleanup//all_sites_coords_and_info_261217.csv")
+supp_dat=read.csv("C://Users//andrew.caudillo.BUGLAB-I9//Box//NAMC//Database//Duplicate_site_cleanup//all_sites_coords_and_info_261218.csv")
 #change format for agreement between datasets
 supp_dat$NAMC_sampleId=as.integer(supp_dat$NAMC_sampleId)
 #make date a date
 supp_dat$eventDate=as.Date(supp_dat$eventDate,format='%Y-%m-%d')
 #drop non-target data and select only samples from 2021 onward
-newerdat=supp_dat[supp_dat$Org!='Non-Target' & supp_dat$eventDate>='2021-01-01',]
+newerdat=supp_dat[supp_dat$Org!='Non-Target' & supp_dat$eventDate>='2022-01-01',]
 #change name of this column so we can append it
 names(newerdat)[names(newerdat)=='Org']<-'institutionCode'
 
@@ -22,11 +22,11 @@ library(dplyr)
 library(sf)
 #join to get siteId and coords
 base_dat=base_dat %>%
-  left_join(supp_dat[,c('NAMC_sampleId','site_id','siteLongitude','siteLatitude')],
+  left_join(supp_dat[,c('NAMC_sampleId','site_id','siteLongitude','siteLatitude','SampleType','BoxID')],
             by='NAMC_sampleId')
 #append time period just for fun
-base_dat$timeperiod="Pre-2021"
-newerdat$timeperiod="2021-"
+base_dat$timeperiod="Pre-2022"
+newerdat$timeperiod="2022-"
 #query sample coordinates!
 #database does not store them currently.
 newdat_dat_w_coords=NAMCr::query('samples',
@@ -47,18 +47,57 @@ names(newerdat)[names(newerdat)=='sampleLongitude']<-'longitude'
 #so it autoshuffles them to match, then fills missing with NA
 all_dat=dplyr::bind_rows(base_dat,newerdat)
 #if the lon/lat is missing, give it the site coordinates instead
-all_dat$longitude=ifelse(is.na(all_dat$longitude),
-                         all_dat$siteLongitude,all_dat$longitude)
-all_dat$latitude=ifelse(is.na(all_dat$latitude),
-                        all_dat$siteLatitude,all_dat$latitude)
+all_dat$longitude <- ifelse(
+  is.na(all_dat$longitude),
+  all_dat$siteLongitude,
+  all_dat$longitude
+)
+
+all_dat$latitude <- ifelse(
+  is.na(all_dat$latitude),
+  all_dat$siteLatitude,
+  all_dat$latitude
+)
+
+
+null_coords=all_dat[is.na(all_dat$longitude),]
+
 
 ##Identify duplicate sites with 10m of each other
 #remove duplicate and self pairs
 #i.e., site 1 and site 1, site 1 and site 2, site 2 and site 1, etc.
 
+
+#get US state for Alaska dropping
+library(geojsonio)
+library(sp)
+usa <- geojson_read(
+  "http://eric.clst.org/assets/wiki/uploads/Stuff/gz_2010_us_040_00_500k.json",
+  what = "sp"
+)
+all_dat$State=NA
+coords=cbind(all_dat$longitude,all_dat$latitude)
+valid=complete.cases(coords) #100% valid
+  points <- sp::SpatialPoints(
+    coords[valid, , drop = FALSE],
+    proj4string = sp::CRS(sp::proj4string(usa))
+  )
+
+  result <- sp::over(points, usa)
+  all_dat$State <- as.character(result$NAME)
+
+AK=subset(all_dat,State=='Alaska')
+other_states <- all_dat[is.na(all_dat$State) | all_dat$State != "Alaska", ]
+
+AK$burn <- paste(AK$longitude, AK$latitude, AK$eventDate
+)
+AK <- AK[!duplicated(AK$burn), ]
+AK=AK[,names(AK)!='burn']
+
+all_dat <- rbind(AK, other_states)
 all_dat_sf=st_as_sf(all_dat,coords=c('longitude','latitude'),crs=4326)
 pts <- st_transform(all_dat_sf, 5070)
-buff <- st_buffer(pts, 10)
+buff <- st_buffer(pts, 200) #200m buffer
 
 hits <- st_intersects(buff, buff)
 
@@ -129,16 +168,25 @@ for (i in seq_len(nrow(id_dupes))) {
 #get filled appropriately
 cust_dat_for_dupes$unique.siteID=ifelse(is.na(cust_dat_for_dupes$unique.siteID),
                                         cust_dat_for_dupes$verbatimLocationID,cust_dat_for_dupes$unique.siteID)
-#create a new column to track what kind of duplicates were observed
-#0 = no duplicate
-#1 = revisits within the same year
-#2 = revisits across years
-#make the column NA for now, then fill it out in the loop.
+#keep this column NA for now.
+#the next loop will fill it
 cust_dat_for_dupes$isDuplicate=NA
+#this will look at each unique siteID,
+#then see if there is a benthic and water quality sample.
+#if both exist, only keep the benthic sample.
+cust_dat_for_dupes <- cust_dat_for_dupes %>%
+  group_by(unique.siteID) %>%
+  filter(SampleType=='Benthic'| is.na(SampleType))%>%
+  ungroup()
+
 for(i in 1:length(unique(cust_dat_for_dupes$unique.siteID))){
   UID=unique(cust_dat_for_dupes$unique.siteID)[i]
   selected=cust_dat_for_dupes[which(cust_dat_for_dupes$unique.siteID==UID),]
   anos=selected$year
+  #populate the new column to track what kind of duplicates were observed
+  #0 = no duplicate
+  #1 = revisits within the same year
+  #2 = revisits across years
   #if the site is not a duplicate, assign 0
   #if the site was sampled in the same year multiple times, assign 1
   #if the site was sampled across years, assign 2
@@ -159,8 +207,9 @@ cust_dat_for_dupes=cust_dat_for_dupes[,names(cust_dat_for_dupes)%in% c('site_id'
                                                                        'siteLatitude','Org',
                                                                        'abbreviation','organization_name',
                                                                        'latitude.1')==F]
+cust_dat_for_dupes=as.data.frame(cust_dat_for_dupes)
 
-write.csv(cust_dat_for_dupes,'C://Users//andrew.caudillo.BUGLAB-I9//Box//NAMC//Database//Duplicate_site_cleanup//PNAMP_upto2026_filled_261217.csv',row.names=F)
+write.csv(cust_dat_for_dupes,'C://Users//andrew.caudillo.BUGLAB-I9//Box//NAMC//Database//Duplicate_site_cleanup//PNAMP_upto2026_filled_261218.csv',row.names=F)
 
 if(0){
 ### OLD ###
