@@ -314,6 +314,7 @@ for (p in 1:length(predlist)){
         # uses eval() to call each predictor function by name
         predictor_value[[s]] = eval(parse(text=paste0(samples$calculationScript[s])))(
           polygon2process = polygon2process ,
+          def_sites_sample=def_sites_sample,
           point2process =  point2process,#geojsonsf::geojson_sf(def_sites_sample$location) ,
           predictor_name = samples$abbreviation[s],
           predictor_geometry = pred_geometries[[paste0(samples$abbreviation[s])]],
@@ -358,10 +359,12 @@ calculatedPredictors2$sampleId<-as.numeric(row)
 #   calculatedPredictors2<-plyr::join(calculatedPredictors2,DOY_df,by='sampleId')
 # }
 
-write.csv(calculatedPredictors2,paste0("modelId_",modelId,"_preds_",Sys.Date(),'.csv'))
+#write.csv(calculatedPredictors2,paste0("modelId_",modelId,"_preds_",Sys.Date(),'.csv'))
 
 
 calculatedPredictors2
+calculatedPredictors2[which(is.na(calculatedPredictors2$Precip8110Ws)),]
+calculatedPredictors2=calculatedPredictors2[calculatedPredictors2$sampleId %in% c(221090,224312)==F,]
 #calculatedPredictors3<-na.omit(calculatedPredictors2)
 
 calculatedPredictors2$sampleId[calculatedPredictors2$sampleId %in% calculatedPredictors2$sampleId==F]
