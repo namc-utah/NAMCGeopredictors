@@ -15,6 +15,8 @@ supp_dat$eventDate=as.Date(supp_dat$eventDate,format='%Y-%m-%d')
 newerdat=supp_dat[supp_dat$Org!='Non-Target' & supp_dat$eventDate>='2022-01-01',]
 #change name of this column so we can append it
 names(newerdat)[names(newerdat)=='Org']<-'institutionCode'
+newerdat=newerdat[newerdat$institutionCode=='EPA',]
+base_dat=base_dat[base_dat$institutionCode=='EPA',]
 
 
 master_order=names(base_dat)
@@ -27,7 +29,7 @@ base_dat=base_dat %>%
 #append time period just for fun
 base_dat$timeperiod="Pre-2022"
 newerdat$timeperiod="2022-"
-#query sample coordinates!
+#query *sample* coordinates!
 #database does not store them currently.
 newdat_dat_w_coords=NAMCr::query('samples',
              sampleIds=newerdat$NAMC_sampleId)
@@ -209,7 +211,7 @@ cust_dat_for_dupes=cust_dat_for_dupes[,names(cust_dat_for_dupes)%in% c('site_id'
                                                                        'latitude.1')==F]
 cust_dat_for_dupes=as.data.frame(cust_dat_for_dupes)
 
-write.csv(cust_dat_for_dupes,'C://Users//andrew.caudillo.BUGLAB-I9//Box//NAMC//Database//Duplicate_site_cleanup//PNAMP_upto2026_filled_261218.csv',row.names=F)
+write.csv(cust_dat_for_dupes,'C://Users//andrew.caudillo.BUGLAB-I9//Box//NAMC//Database//Duplicate_site_cleanup//PNAMP_upto2026_filled_261218e.csv',row.names=F)
 
 if(0){
 ### OLD ###
