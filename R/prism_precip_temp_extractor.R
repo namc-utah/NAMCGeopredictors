@@ -3,11 +3,12 @@ si=NAMCr::query('sites',projectIds=8186)
 pts=dplyr::left_join(s,si[,c('siteId','longitude','latitude','waterbodyCode')],by='siteId')
 pts=st_as_sf(pts,coords=c('longitude','latitude'),crs=4326)
 pts$Year_1=lubridate::year(pts$sampleDate)-1
+
 library(dplyr)
 val_list=list()
 for(i in 1:length(unique(pts$Year_1))){
   x=pts[pts$Year_1==unique(pts$Year_1)[i],]
-  priz=terra::rast(paste0('C://Users//andrew.caudillo.BUGLAB-I9//Box//GIS//General_Layers//PRISM//PRISM_dailies//meantemp//',
+  priz=terra::rast(paste0(userpath,'GIS//General_Layers//PRISM//PRISM_dailies//meantemp//',
                           unique(x$Year_1),'//','prism_daily_tmean_',unique(x$Year_1),'_stack.tif'))
   x1=sf::st_transform(x,crs=terra::crs(priz))
   vals=terra::extract(priz,x1,method='simple')
@@ -39,7 +40,7 @@ clipr::write_clip(good_values)
 val_list=list()
 for(i in 1:length(unique(pts$Year_1))){
   x=pts[pts$Year_1==unique(pts$Year_1)[i],]
-  priz=terra::rast(paste0('CC://Users//andrew.caudillo.BUGLAB-I9//Box//GIS//General_Layers//PRISM//PRISM_monthlies//ppt//',
+  priz=terra::rast(paste0(userpath,'GIS//General_Layers//PRISM//PRISM_monthlies//ppt//',
                           unique(x$Year_1),'//','prism_monthly_avg_ppt_',unique(x$Year_1),'_stack.tif'))
   x1=sf::st_transform(x,crs=terra::crs(priz))
   vals=terra::extract(priz,x1,method='simple')
